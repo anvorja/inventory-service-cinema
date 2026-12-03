@@ -146,7 +146,7 @@ async def _run_consumer(inventory: InventoryService) -> None:
     consumer = AIOKafkaConsumer(
         *TOPICS,
         bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS,
-        security_protocol="SASL_SSL",
+        security_protocol=settings.KAFKA_SECURITY_PROTOCOL,
         sasl_mechanism="PLAIN",
         sasl_plain_username=settings.KAFKA_API_KEY,
         sasl_plain_password=settings.KAFKA_API_SECRET,
