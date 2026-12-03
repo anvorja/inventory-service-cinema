@@ -25,7 +25,7 @@ async def start_producer() -> None:
         ssl_context = ssl.create_default_context()
         _producer = AIOKafkaProducer(
             bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS,
-            security_protocol="SASL_SSL",
+            security_protocol=settings.KAFKA_SECURITY_PROTOCOL,
             sasl_mechanism="PLAIN",
             sasl_plain_username=settings.KAFKA_API_KEY,
             sasl_plain_password=settings.KAFKA_API_SECRET,

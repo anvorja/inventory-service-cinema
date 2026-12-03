@@ -7,6 +7,8 @@ class Settings(BaseSettings):
 
     # Kafka (Confluent Cloud)
     KAFKA_BOOTSTRAP_SERVERS: str = ""
+    # SASL_SSL: Confluent (producción). PLAINTEXT: Kafka en Docker (desarrollo).
+    KAFKA_SECURITY_PROTOCOL: str = "SASL_SSL"
     KAFKA_API_KEY: str = ""
     KAFKA_API_SECRET: str = ""
     KAFKA_GROUP_ID: str = "inventory-service-group"
