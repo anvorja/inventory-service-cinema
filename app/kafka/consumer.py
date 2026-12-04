@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import httpx
 from aiokafka import AIOKafkaConsumer, TopicPartition
-from aiokafka.errors import KafkaConnectionError
+from aiokafka.errors import CommitFailedError, KafkaConnectionError
 
 from app.core.config import settings
 from app.kafka.producer import publish_event
@@ -162,6 +162,14 @@ async def _process(msg, inventory: InventoryService) -> None:
         await _handle_inventory_release(payload, inventory)
 
 
+async def _commit(consumer: AIOKafkaConsumer) -> None:
+    """Si el grupo se reorganizó mientras tanto, otra copia vuelve a leer el mensaje: no hay que reiniciar nada."""
+    try:
+        await consumer.commit()
+    except CommitFailedError:
+        logger.warning("El mensaje lo volverá a leer otra copia del servicio")
+
+
 async def _run_consumer(inventory: InventoryService) -> None:
     ssl_context = ssl.create_default_context()
     consumer = AIOKafkaConsumer(
@@ -174,6 +182,8 @@ async def _run_consumer(inventory: InventoryService) -> None:
         ssl_context=ssl_context,
         group_id=settings.KAFKA_GROUP_ID,
         retry_backoff_ms=1000,  # con Kafka caído, un intento por segundo y no cientos
+        request_timeout_ms=15_000,  # un nodo que muere sin avisar no contesta nunca: no esperarlo 40 s
+        metadata_max_age_ms=30_000,  # cada cuánto busca temas nuevos: con el valor de fábrica tardaba 5 minutos
         # Solo debe reaccionar a órdenes nuevas; el backlog histórico puede compensar dos veces.
         auto_offset_reset="latest",
         enable_auto_commit=False,
@@ -183,7 +193,7 @@ async def _run_consumer(inventory: InventoryService) -> None:
     # Fija el punto de partida: sin él, un reinicio antes del primer mensaje se saltaría lo que llegó entretanto.
     for partition in consumer.assignment():
         await consumer.position(partition)
-    await consumer.commit()
+    await _commit(consumer)
     logger.info(
         "Inventory consumer started | topics=%s | group=%s",
         TOPICS, settings.KAFKA_GROUP_ID,
@@ -199,7 +209,7 @@ async def _run_consumer(inventory: InventoryService) -> None:
                 await asyncio.sleep(_RETRY_DELAY_SECONDS)
                 consumer.seek(TopicPartition(msg.topic, msg.partition), msg.offset)
                 continue
-            await consumer.commit()
+            await _commit(consumer)
     finally:
         await consumer.stop()
         logger.info("Inventory consumer stopped")
