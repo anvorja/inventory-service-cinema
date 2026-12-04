@@ -3,9 +3,10 @@ import asyncio
 import json
 import logging
 import ssl
+from datetime import datetime, timezone
 
 import httpx
-from aiokafka import AIOKafkaConsumer
+from aiokafka import AIOKafkaConsumer, TopicPartition
 from aiokafka.errors import KafkaConnectionError
 
 from app.core.config import settings
@@ -14,38 +15,34 @@ from app.services.inventory import InventoryService
 
 logger = logging.getLogger(__name__)
 
-TOPICS = ["order.created", "inventory.release"]
+# order.refunded: la boleta reembolsada vuelve a estar a la venta.
+TOPICS = ["order.created", "inventory.release", "order.refunded"]
+_RETRY_DELAY_SECONDS = 5
+_SEED_ATTEMPTS = 10
 _RESTART_DELAY_SECONDS = 10
 
 
 async def _seed_movie_on_demand(inventory: InventoryService, movie_id: int) -> bool:
     """
-    Intenta sembrar el inventario de una película consultando catalog-service.
-    Retorna True si la siembra fue exitosa, False en caso contrario.
+    Siembra el cupo de una película consultando catalog-service. False si la
+    película no existe. Si catalog no responde se le espera un poco: no es lo
+    mismo que estar agotada.
     """
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(
-                f"{settings.CATALOG_SERVICE_URL}/api/v1/movies/{movie_id}"
-            )
+    url = f"{settings.CATALOG_SERVICE_URL}/api/v1/movies/{movie_id}"
+    for attempt in range(1, _SEED_ATTEMPTS + 1):
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(url)
             if resp.status_code == 404:
                 logger.warning("Movie %s not found in catalog — cannot seed inventory", movie_id)
                 return False
             resp.raise_for_status()
-            data = resp.json()
-
-        available = data.get("available_tickets")
-        if available is None:
-            logger.warning("Movie %s has no available_tickets field in catalog response", movie_id)
-            return False
-
-        await inventory.seed(movie_id, available)
-        logger.info("On-demand seed | movie_id=%s | available=%s", movie_id, available)
-        return True
-
-    except Exception as e:
-        logger.error("On-demand seed failed | movie_id=%s | error=%s", movie_id, e)
-        return False
+            await inventory.seed(movie_id, int(resp.json()["available_tickets"]))
+            return True
+        except httpx.HTTPError as exc:
+            logger.warning("catalog no responde (%d/%d) | movie_id=%s | %r", attempt, _SEED_ATTEMPTS, movie_id, exc)
+            await asyncio.sleep(_RETRY_DELAY_SECONDS)
+    return False
 
 
 async def _handle_order_created(payload: dict, inventory: InventoryService) -> None:
@@ -141,6 +138,30 @@ async def _handle_inventory_release(payload: dict, inventory: InventoryService) 
     await inventory.release(movie_id, quantity, order_id=order_id)
 
 
+def _read(raw: bytes) -> dict:
+    """Lanza si el mensaje no es válido."""
+    payload = json.loads(raw)
+    return {**payload, **{field: int(payload[field]) for field in ("order_id", "movie_id", "quantity")}}
+
+
+async def _process(msg, inventory: InventoryService) -> None:
+    try:
+        payload = _read(msg.value)
+    except (ValueError, TypeError, KeyError) as exc:
+        logger.error("Mensaje apartado en la cola de errores | topic=%s | %r", msg.topic, exc)
+        await publish_event(f"{msg.topic}.dlq", {
+            "original_topic": msg.topic,
+            "original_payload": (msg.value or b"").decode("utf-8", errors="replace"),
+            "error": repr(exc),
+            "failed_at": datetime.now(timezone.utc).isoformat(),
+        })
+        return
+    if msg.topic == "order.created":
+        await _handle_order_created(payload, inventory)
+    else:
+        await _handle_inventory_release(payload, inventory)
+
+
 async def _run_consumer(inventory: InventoryService) -> None:
     ssl_context = ssl.create_default_context()
     consumer = AIOKafkaConsumer(
@@ -152,13 +173,17 @@ async def _run_consumer(inventory: InventoryService) -> None:
         sasl_plain_password=settings.KAFKA_API_SECRET,
         ssl_context=ssl_context,
         group_id=settings.KAFKA_GROUP_ID,
+        retry_backoff_ms=1000,  # con Kafka caído, un intento por segundo y no cientos
         # Solo debe reaccionar a órdenes nuevas; el backlog histórico puede compensar dos veces.
         auto_offset_reset="latest",
-        value_deserializer=lambda v: json.loads(v.decode("utf-8")),
         enable_auto_commit=False,
     )
 
     await consumer.start()
+    # Fija el punto de partida: sin él, un reinicio antes del primer mensaje se saltaría lo que llegó entretanto.
+    for partition in consumer.assignment():
+        await consumer.position(partition)
+    await consumer.commit()
     logger.info(
         "Inventory consumer started | topics=%s | group=%s",
         TOPICS, settings.KAFKA_GROUP_ID,
@@ -166,21 +191,15 @@ async def _run_consumer(inventory: InventoryService) -> None:
 
     try:
         async for msg in consumer:
-            topic = msg.topic
-            payload = msg.value
             try:
-                if topic == "order.created":
-                    await _handle_order_created(payload, inventory)
-                elif topic == "inventory.release":
-                    await _handle_inventory_release(payload, inventory)
-                await consumer.commit()
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                logger.error(
-                    "Unhandled error | topic=%s | error=%s", topic, e
-                )
-                await consumer.commit()
+                await _process(msg, inventory)
+            except Exception as exc:
+                # Redis o Kafka no responden. Reservar y liberar son idempotentes por orden: se reintenta.
+                logger.error("Se reintenta %s en %ds: %s", msg.topic, _RETRY_DELAY_SECONDS, exc)
+                await asyncio.sleep(_RETRY_DELAY_SECONDS)
+                consumer.seek(TopicPartition(msg.topic, msg.partition), msg.offset)
+                continue
+            await consumer.commit()
     finally:
         await consumer.stop()
         logger.info("Inventory consumer stopped")
