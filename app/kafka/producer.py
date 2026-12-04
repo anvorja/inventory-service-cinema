@@ -1,11 +1,11 @@
 # app/kafka/producer.py
+import asyncio
 import json
 import logging
 import ssl
 from typing import Any
 
 from aiokafka import AIOKafkaProducer
-from aiokafka.errors import KafkaConnectionError
 
 from app.core.config import settings
 
@@ -63,11 +63,14 @@ async def publish_event(topic: str, payload: dict[str, Any]) -> None:
         raise RuntimeError(f"Kafka producer not available — '{topic}' not published")
 
     try:
-        await _producer.send_and_wait(topic, value=payload)
+        await asyncio.wait_for(_producer.send_and_wait(topic, value=payload), 10)
         logger.info("Event published | topic=%s | keys=%s", topic, list(payload.keys()))
-    except KafkaConnectionError as e:
-        logger.error("Connection error publishing '%s': %s", topic, e)
-        raise
     except Exception as e:
         logger.error("Error publishing '%s': %s", topic, e)
+        # Se reconecta en el próximo intento: tras un corte, el productor puede quedar inservible.
+        failed, _producer = _producer, None
+        try:
+            await asyncio.wait_for(failed.stop(), 5)
+        except Exception as stop_error:
+            logger.warning("El productor de Kafka no cerró bien: %r", stop_error)
         raise

@@ -1,10 +1,11 @@
 # app/main.py
 import asyncio
+import hmac
 import logging
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Header
 from prometheus_fastapi_instrumentator import Instrumentator
 from redis.asyncio import Redis
 
@@ -143,7 +144,14 @@ async def get_inventory(movie_id: int):
     return {"movie_id": movie_id, "available_tickets": count}
 
 
-@app.post("/inventory/{movie_id}/sync")
+async def verify_internal_token(x_internal_token: str = Header("")) -> None:
+    """Solo otros servicios. Sin INTERNAL_SERVICE_TOKEN configurado se rechaza todo."""
+    expected = settings.INTERNAL_SERVICE_TOKEN
+    if not expected or not hmac.compare_digest(x_internal_token.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Invalid internal token")
+
+
+@app.post("/inventory/{movie_id}/sync", dependencies=[Depends(verify_internal_token)])
 async def sync_inventory(movie_id: int, available: int):
     """
     Sincroniza manualmente el stock de una película (admin).

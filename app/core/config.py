@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     # URL interna de catalog-service para sembrar el inventario al arrancar
     CATALOG_SERVICE_URL: str = "http://catalog-service:8006"
 
+    # El mismo secreto que los demás servicios. Protege el ajuste manual del cupo.
+    INTERNAL_SERVICE_TOKEN: str = ""
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",
