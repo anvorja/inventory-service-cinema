@@ -32,6 +32,7 @@ async def start_producer() -> None:
             ssl_context=ssl_context,
             value_serializer=lambda v: json.dumps(v, default=str).encode("utf-8"),
             acks="all",
+            request_timeout_ms=5000,  # un nodo que muere sin avisar no contesta nunca: no esperarlo 40 s
             enable_idempotence=True,
         )
         await _producer.start()
