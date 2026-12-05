@@ -110,6 +110,12 @@ después (la reserva o el rechazo) la continúa. Con `OTEL_EXPORTER_OTLP_TRACES_
 `infra-cinema/docker-compose.monitoring.yml`) las trazas se envían a Jaeger; sin ella, el id igual viaja. Código en
 `app/core/telemetry.py`.
 
+## Llamadas a otros servicios
+
+Las llamadas a otros servicios pasan por `app/core/http.py`: hasta 3 intentos, esperando al azar entre 0 y una cota
+que se duplica (0,2 s, 0,4 s; tope 2 s). Una consulta (GET) se repite ante un fallo de red o un 502, 503 o 504; un
+cambio, solo si la conexión no llegó a abrirse, porque si el otro servicio lo recibió pudo hacerlo.
+
 ## Flujo de trabajo: Gitflow
 
 | Rama        | Sale de   | Entra a (vía PR)         | Método en GitHub | Para |
