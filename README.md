@@ -82,7 +82,7 @@ Ver `../IMPLEMENTATION-GUIDE.md` para el procedimiento completo de arranque del 
 
 `tests/` prueba el papel de inventory en la saga: reservar sin pasarse del cupo (también con órdenes a la vez), no reservar dos veces la misma orden, rechazar, devolver lo reservado o reembolsado una sola vez, sembrar el cupo desde catalog-service (también caído), la cola de errores y la API. Kafka y catalog-service se simulan.
 
-Corren contra un Redis desechables, que se vacían en cada prueba:
+Corren contra un Redis desechable, que se vacía en cada prueba:
 
 ```bash
 docker run -d --rm --name pruebas-redis -p 127.0.0.1:56379:6379 redis:7-alpine
@@ -90,8 +90,8 @@ pip install -r requirements-dev.txt
 TEST_REDIS_URL=redis://localhost:56379/15 pytest -q
 ```
 
-Ignoran `REDIS_URL` y el `.env`, y solo aceptan una base llamada `ci` o con `test` en el nombre: nunca tocan la de
-desarrollo. En CI corren en el job «Calidad y build», con esos servicios como contenedores del job.
+Ignoran `REDIS_URL` y el `.env`, y usan `TEST_REDIS_URL`: nunca tocan el Redis de desarrollo. En CI corren en el job
+«Calidad y build», con Redis como contenedor del job.
 
 ## Flujo de trabajo: Gitflow
 
