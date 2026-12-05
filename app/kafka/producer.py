@@ -51,6 +51,12 @@ async def stop_producer() -> None:
         logger.info("Kafka producer stopped")
 
 
+def key_of(payload: dict[str, Any]) -> bytes | None:
+    """Los eventos de una compra van con su order_id: caen en la misma partición y llegan en orden."""
+    order_id = payload.get("order_id")
+    return None if order_id is None else str(order_id).encode()
+
+
 async def publish_event(topic: str, payload: dict[str, Any]) -> None:
     global _producer
 
@@ -64,7 +70,7 @@ async def publish_event(topic: str, payload: dict[str, Any]) -> None:
         raise RuntimeError(f"Kafka producer not available — '{topic}' not published")
 
     try:
-        await asyncio.wait_for(_producer.send_and_wait(topic, value=payload), 10)
+        await asyncio.wait_for(_producer.send_and_wait(topic, value=payload, key=key_of(payload)), 10)
         logger.info("Event published | topic=%s | keys=%s", topic, list(payload.keys()))
     except Exception as e:
         logger.error("Error publishing '%s': %s", topic, e)
