@@ -9,6 +9,7 @@ from aiokafka import AIOKafkaConsumer, TopicPartition
 from aiokafka.errors import CommitFailedError, KafkaConnectionError
 
 from app.core.config import settings
+from app.core.telemetry import consuming
 from app.kafka.contracts import checked
 from app.kafka.producer import publish_event
 from app.services.inventory import InventoryService
@@ -150,6 +151,12 @@ def _read(topic: str, raw: bytes) -> dict:
 
 
 async def _process(msg, inventory: InventoryService) -> None:
+    """Dentro de la traza de quien publicó el mensaje: lo que se publique ahora la continúa."""
+    with consuming(msg.topic, msg.headers):
+        await _process_traced(msg, inventory)
+
+
+async def _process_traced(msg, inventory: InventoryService) -> None:
     try:
         payload = _read(msg.topic, msg.value)
     except (ValueError, TypeError, KeyError) as exc:

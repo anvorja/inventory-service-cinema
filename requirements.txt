@@ -9,3 +9,7 @@ pydantic-settings==2.10.1
 jsonschema==4.26.0
 python-dotenv==1.2.4
 prometheus-fastapi-instrumentator==8.1.0
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
+opentelemetry-instrumentation-fastapi==0.67b1
+opentelemetry-instrumentation-httpx==0.67b1

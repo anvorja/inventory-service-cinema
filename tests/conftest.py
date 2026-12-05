@@ -76,8 +76,10 @@ def con_inventario(funcion):
 
 
 class Mensaje:
-    def __init__(self, topic, payload):
+    """Como un ConsumerRecord de aiokafka: headers es una tupla de (nombre, bytes)."""
+    def __init__(self, topic, payload, headers=()):
         self.topic = topic
+        self.headers = headers
         self.value = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
 
 
