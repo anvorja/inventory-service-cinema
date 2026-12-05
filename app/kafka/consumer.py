@@ -141,7 +141,11 @@ async def _handle_inventory_release(payload: dict, inventory: InventoryService) 
 def _read(raw: bytes) -> dict:
     """Lanza si el mensaje no es válido."""
     payload = json.loads(raw)
-    return {**payload, **{field: int(payload[field]) for field in ("order_id", "movie_id", "quantity")}}
+    payload = {**payload, **{field: int(payload[field]) for field in ("order_id", "movie_id", "quantity")}}
+    # Una cantidad negativa pasaría la comprobación de cupo y lo aumentaría.
+    if payload["quantity"] <= 0:
+        raise ValueError(f"cantidad inválida: {payload['quantity']}")
+    return payload
 
 
 async def _process(msg, inventory: InventoryService) -> None:

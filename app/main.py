@@ -5,7 +5,7 @@ import logging
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Header
+from fastapi import Depends, FastAPI, HTTPException, Header, Query
 from prometheus_fastapi_instrumentator import Instrumentator
 from redis.asyncio import Redis
 
@@ -152,7 +152,7 @@ async def verify_internal_token(x_internal_token: str = Header("")) -> None:
 
 
 @app.post("/inventory/{movie_id}/sync", dependencies=[Depends(verify_internal_token)])
-async def sync_inventory(movie_id: int, available: int):
+async def sync_inventory(movie_id: int, available: int = Query(..., ge=0)):
     """
     Sincroniza manualmente el stock de una película (admin).
     Útil cuando la BD y Redis divergen.
