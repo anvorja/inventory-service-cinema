@@ -1,6 +1,7 @@
 # app/kafka/consumer.py
 import asyncio
 import logging
+import random
 import ssl
 from datetime import datetime, timezone
 
@@ -8,6 +9,7 @@ import httpx
 from aiokafka import AIOKafkaConsumer, TopicPartition
 from aiokafka.errors import CommitFailedError, KafkaConnectionError
 
+from app.core import http
 from app.core.config import settings
 from app.core.telemetry import consuming
 from app.kafka.contracts import checked
@@ -32,8 +34,7 @@ async def _seed_movie_on_demand(inventory: InventoryService, movie_id: int) -> b
     url = f"{settings.CATALOG_SERVICE_URL}/api/v1/movies/{movie_id}"
     for attempt in range(1, _SEED_ATTEMPTS + 1):
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                resp = await client.get(url)
+            resp = await http.arequest("GET", url, timeout=5.0)
             if resp.status_code == 404:
                 logger.warning("Movie %s not found in catalog — cannot seed inventory", movie_id)
                 return False
@@ -42,7 +43,8 @@ async def _seed_movie_on_demand(inventory: InventoryService, movie_id: int) -> b
             return True
         except httpx.HTTPError as exc:
             logger.warning("catalog no responde (%d/%d) | movie_id=%s | %r", attempt, _SEED_ATTEMPTS, movie_id, exc)
-            await asyncio.sleep(_RETRY_DELAY_SECONDS)
+            # Al azar alrededor de la pausa: las copias de inventory no vuelven a catalog todas a la vez.
+            await asyncio.sleep(_RETRY_DELAY_SECONDS * random.uniform(0.5, 1.5))
     return False
 
 

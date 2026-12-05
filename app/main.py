@@ -2,13 +2,14 @@
 import asyncio
 import hmac
 import logging
+import random
 from contextlib import asynccontextmanager
 
-import httpx
 from fastapi import Depends, FastAPI, HTTPException, Header, Query
 from prometheus_fastapi_instrumentator import Instrumentator
 from redis.asyncio import Redis
 
+from app.core import http
 from app.core.config import settings
 from app.kafka.consumer import start_consumer
 from app.kafka.producer import start_producer, stop_producer
@@ -28,14 +29,13 @@ async def _seed_from_catalog(inventory: InventoryService) -> None:
     """
     Siembra el inventario Redis consultando catalog-service.
     Usa NX (no overwrite) para no pisar datos de una siembra previa.
-    Reintenta con backoff exponencial hasta 5 veces.
+    Reintenta hasta 5 veces, esperando al azar entre 0 y una cota que se duplica (app/core/http.py).
     """
     for attempt in range(5):
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.get(f"{settings.CATALOG_SERVICE_URL}/api/v1/movies")
-                resp.raise_for_status()
-                data = resp.json()
+            resp = await http.arequest("GET", f"{settings.CATALOG_SERVICE_URL}/api/v1/movies")
+            resp.raise_for_status()
+            data = resp.json()
 
             # GET /api/v1/movies devuelve una lista; GET /api/v1/movies/home devuelve
             # {cartelera, coming_soon, presales}. Manejamos ambos formatos.
@@ -55,9 +55,9 @@ async def _seed_from_catalog(inventory: InventoryService) -> None:
             return
 
         except Exception as e:
-            wait = 2 ** attempt
+            wait = random.uniform(0, 2 ** (attempt + 1))
             logger.warning(
-                "Seed attempt %d/5 failed: %s — retrying in %ds", attempt + 1, e, wait
+                "Seed attempt %d/5 failed: %s — retrying in %.1fs", attempt + 1, e, wait
             )
             await asyncio.sleep(wait)
 
