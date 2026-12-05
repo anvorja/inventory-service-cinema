@@ -8,6 +8,7 @@ from typing import Any
 from aiokafka import AIOKafkaProducer
 
 from app.core.config import settings
+from app.core.telemetry import kafka_headers
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,8 @@ async def publish_event(topic: str, payload: dict[str, Any]) -> None:
         raise RuntimeError(f"Kafka producer not available — '{topic}' not published")
 
     try:
-        await asyncio.wait_for(_producer.send_and_wait(topic, value=payload, key=key_of(payload)), 10)
+        await asyncio.wait_for(_producer.send_and_wait(topic, value=payload, key=key_of(payload),
+                                                         headers=kafka_headers()), 10)
         logger.info("Event published | topic=%s | keys=%s", topic, list(payload.keys()))
     except Exception as e:
         logger.error("Error publishing '%s': %s", topic, e)

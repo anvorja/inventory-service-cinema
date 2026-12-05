@@ -14,10 +14,9 @@ from app.kafka.consumer import start_consumer
 from app.kafka.producer import start_producer, stop_producer
 from app.services.inventory import InventoryService
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
+from app.core import telemetry
+
+telemetry.setup_logging()
 logger = logging.getLogger(__name__)
 
 _redis: Redis | None = None
@@ -106,6 +105,8 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Inventory Service", lifespan=lifespan)
 
 # Métricas de Prometheus (latencia/conteo por endpoint) en /metrics
+telemetry.setup(app, "inventory-service")
+
 Instrumentator().instrument(app).expose(app)
 
 

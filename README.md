@@ -101,6 +101,15 @@ TEST_REDIS_URL=redis://localhost:56379/15 pytest -q
 Ignoran `REDIS_URL` y el `.env`, y usan `TEST_REDIS_URL`: nunca tocan el Redis de desarrollo. En CI corren en el job
 «Calidad y build», con Redis como contenedor del job.
 
+## Trazas
+
+Cada petición recibe un `trace_id` (OpenTelemetry) que sigue por HTTP y por Kafka en el encabezado W3C `traceparent`.
+Sale en cada línea de log (`trace_id=…`) y vuelve al cliente en `X-Request-Id`: con él se encuentra la misma compra en
+los logs de todos los servicios. Cada mensaje se procesa dentro de la traza de quien lo publicó, y lo que publica
+después (la reserva o el rechazo) la continúa. Con `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (lo pone
+`infra-cinema/docker-compose.monitoring.yml`) las trazas se envían a Jaeger; sin ella, el id igual viaja. Código en
+`app/core/telemetry.py`.
+
 ## Flujo de trabajo: Gitflow
 
 | Rama        | Sale de   | Entra a (vía PR)         | Método en GitHub | Para |
