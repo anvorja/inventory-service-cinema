@@ -33,9 +33,11 @@ def test_pelicula_que_no_existe_se_rechaza(catalog, publicados):
 def test_catalog_caido_se_reintenta_antes_de_rechazar(catalog, publicados, monkeypatch):
     from app.kafka import consumer
     catalog.caido = True
+    from app.core import http
     monkeypatch.setattr(consumer, "_SEED_ATTEMPTS", 3)
     procesar("order.created", **ORDEN)
-    assert len(catalog.peticiones) == 3
+    # Cada intento largo hace sus reintentos rápidos (app/core/http.py).
+    assert len(catalog.peticiones) == 3 * http.ATTEMPTS
     assert [t for t, _ in publicados] == ["inventory.insufficient"]
 
 
