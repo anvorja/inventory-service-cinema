@@ -41,6 +41,12 @@ jobs:
     name: Calidad y build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Contenedores desechables para las pruebas.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,11 +54,13 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Dependencias
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
       - name: Compilar todo el código
         run: python -m compileall -q app
       - name: La app carga (configuración e imports)
         run: python -c "import app.main"
+      - name: Pruebas (pytest)
+        run: pytest -q
 
   docker:
     name: Imagen Docker
