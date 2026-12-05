@@ -45,6 +45,14 @@ Si llega un `order.created` para una película que no fue sembrada (`reserve` de
 
 Contratos y payloads completos en [`../kafka-schemas-cinema/event_contracts_operativos.md`](../kafka-schemas-cinema/event_contracts_operativos.md).
 
+**Cada evento se valida antes de procesarlo** contra el schema de su topic (`app/kafka/contracts.py`). Si no lo
+cumple, va a `<topic>.dlq` con el campo que falló, sin el valor recibido. Se ignoran los campos que el schema no
+conoce, para que un productor pueda agregar uno opcional sin romper este servicio. Las copias de
+`app/kafka/schemas/` vienen de `kafka-schemas-cinema`: se actualizan allá con `python copias.py`, no a mano aquí.
+
+Los eventos que publica llevan el `order_id` como clave: los de una misma compra caen en la misma partición y llegan
+en orden.
+
 ## Variables de entorno
 
 | Variable | Para qué sirve |

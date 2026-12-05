@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OrderRefunded",
+  "description": "Publicado por booking-service cuando se cancela y reembolsa una compra. Consumido por catalog-service (restaura available_tickets) y notification-service (email de reembolso).",
+  "type": "object",
+  "required": ["order_id", "user_id", "user_email", "movie_id", "quantity", "total_amount"],
+  "properties": {
+    "order_id":       { "type": "integer",            "description": "ID de la compra cancelada" },
+    "user_id":        { "type": "integer",            "description": "ID del usuario" },
+    "user_email":     { "type": "string", "format": "email" },
+    "customer_name":  { "type": "string",             "description": "Nombre completo del cliente" },
+    "movie_id":       { "type": "integer",            "description": "ID de la película" },
+    "movie_title":    { "type": "string",             "description": "Título de la película" },
+    "quantity":       { "type": "integer", "minimum": 1 },
+    "total_amount":   { "type": "number",  "minimum": 0, "description": "Monto reembolsado en COP" },
+    "transaction_id": { "type": ["string", "null"],   "description": "ID de transacción original del pago" },
+    "cancelled_at":   { "type": ["string", "null"],   "format": "date-time", "description": "Timestamp de cancelación en ISO 8601" },
+    "showtime_id":    { "type": ["integer", "null"],  "description": "ID de la función específica si la compra estaba vinculada a una. Usado por catalog-service para restaurar available_tickets en movie_showtimes." }
+  },
+  "additionalProperties": false
+}

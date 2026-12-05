@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OrderCreated",
+  "description": "Publicado por booking-service al iniciar la saga de compra. Consumido por inventory-service para intentar reservar inventario temporal.",
+  "type": "object",
+  "required": ["order_id", "user_id", "user_email", "movie_id", "quantity"],
+  "properties": {
+    "order_id":   { "type": "integer", "description": "ID de la orden o compra pendiente que inicia la saga" },
+    "user_id":    { "type": "integer", "description": "ID del usuario que realizó la compra" },
+    "user_email": { "type": "string",  "format": "email" },
+    "movie_id":    { "type": "integer", "description": "ID de la película para la que se solicita inventario" },
+    "quantity":    { "type": "integer", "minimum": 1, "description": "Número de boletas solicitadas" },
+    "showtime_id": { "type": ["integer", "null"], "description": "ID de la función específica (movie_showtimes). Null si la compra es para la película sin función vinculada." }
+  },
+  "additionalProperties": false
+}

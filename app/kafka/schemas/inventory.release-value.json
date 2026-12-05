@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "InventoryRelease",
+  "description": "Publicado por booking-service como compensación de saga para liberar una reserva temporal previamente tomada. Consumido por inventory-service para hacer release idempotente por order_id.",
+  "type": "object",
+  "required": ["order_id", "movie_id", "quantity"],
+  "properties": {
+    "order_id": { "type": "integer", "description": "ID de la orden cuya reserva temporal debe liberarse" },
+    "movie_id": { "type": "integer", "description": "ID de la película a compensar" },
+    "quantity": { "type": "integer", "minimum": 1, "description": "Cantidad de inventario a liberar" }
+  },
+  "additionalProperties": false
+}

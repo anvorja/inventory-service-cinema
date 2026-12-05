@@ -1,6 +1,5 @@
 # app/kafka/consumer.py
 import asyncio
-import json
 import logging
 import ssl
 from datetime import datetime, timezone
@@ -10,6 +9,7 @@ from aiokafka import AIOKafkaConsumer, TopicPartition
 from aiokafka.errors import CommitFailedError, KafkaConnectionError
 
 from app.core.config import settings
+from app.kafka.contracts import checked
 from app.kafka.producer import publish_event
 from app.services.inventory import InventoryService
 
@@ -100,7 +100,8 @@ async def _handle_order_created(payload: dict, inventory: InventoryService) -> N
             "order_id": order_id,
             "movie_id": movie_id,
             "quantity": quantity,
-            "remaining": -1,  # unknown at this point; booking does not use this field
+            # El cupo de ahora: el schema no admite negativos y booking apartaría el aviso en la cola de errores.
+            "remaining": max(await inventory.get(movie_id) or 0, 0),
             "user_id": user_id,
             "user_email": user_email,
         }
@@ -138,9 +139,9 @@ async def _handle_inventory_release(payload: dict, inventory: InventoryService) 
     await inventory.release(movie_id, quantity, order_id=order_id)
 
 
-def _read(raw: bytes) -> dict:
+def _read(topic: str, raw: bytes) -> dict:
     """Lanza si el mensaje no es válido."""
-    payload = json.loads(raw)
+    payload = checked(topic, raw)
     payload = {**payload, **{field: int(payload[field]) for field in ("order_id", "movie_id", "quantity")}}
     # Una cantidad negativa pasaría la comprobación de cupo y lo aumentaría.
     if payload["quantity"] <= 0:
@@ -150,7 +151,7 @@ def _read(raw: bytes) -> dict:
 
 async def _process(msg, inventory: InventoryService) -> None:
     try:
-        payload = _read(msg.value)
+        payload = _read(msg.topic, msg.value)
     except (ValueError, TypeError, KeyError) as exc:
         logger.error("Mensaje apartado en la cola de errores | topic=%s | %r", msg.topic, exc)
         await publish_event(f"{msg.topic}.dlq", {
