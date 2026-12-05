@@ -78,6 +78,21 @@ Ver `../IMPLEMENTATION-GUIDE.md` para el procedimiento completo de arranque del 
 
 **Nota:** `requirements.txt` incluye `alembic` y `psycopg2-binary`, que este servicio no usa (no tiene base de datos SQL). Parecen arrastrados de otro `requirements.txt` del monorepo — no afectan el funcionamiento, pero son dependencias muertas.
 
+## Pruebas
+
+`tests/` prueba el papel de inventory en la saga: reservar sin pasarse del cupo (también con órdenes a la vez), no reservar dos veces la misma orden, rechazar, devolver lo reservado o reembolsado una sola vez, sembrar el cupo desde catalog-service (también caído), la cola de errores y la API. Kafka y catalog-service se simulan.
+
+Corren contra un Redis desechables, que se vacían en cada prueba:
+
+```bash
+docker run -d --rm --name pruebas-redis -p 127.0.0.1:56379:6379 redis:7-alpine
+pip install -r requirements-dev.txt
+TEST_REDIS_URL=redis://localhost:56379/15 pytest -q
+```
+
+Ignoran `REDIS_URL` y el `.env`, y solo aceptan una base llamada `ci` o con `test` en el nombre: nunca tocan la de
+desarrollo. En CI corren en el job «Calidad y build», con esos servicios como contenedores del job.
+
 ## Flujo de trabajo: Gitflow
 
 | Rama        | Sale de   | Entra a (vía PR)         | Método en GitHub | Para |
