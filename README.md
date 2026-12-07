@@ -98,6 +98,9 @@ pip install -r requirements-dev.txt
 TEST_REDIS_URL=redis://localhost:56379/15 pytest -q
 ```
 
+Con `--cov` al final se mide la cobertura, ramas incluidas (`.coveragerc`). El CI la exige: mínimo 80 %, y publica
+`coverage.xml` como artefacto «cobertura».
+
 Ignoran `REDIS_URL` y el `.env`, y usan `TEST_REDIS_URL`: nunca tocan el Redis de desarrollo. En CI corren en el job
 «Calidad y build», con Redis como contenedor del job.
 

@@ -1,0 +1,10 @@
+# Cobertura de las pruebas (pytest --cov). El CI falla por debajo del mínimo: 80 %, el de la guía de Python fuera del
+# dominio. Al pasar a la plantilla hexagonal, el dominio exigirá 90 % como en booking y payment.
+[run]
+branch = True
+source = app
+
+[report]
+fail_under = 80
+show_missing = True
+skip_covered = True
